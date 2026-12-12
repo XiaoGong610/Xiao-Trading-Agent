@@ -414,7 +414,7 @@ Classification logic:
 - **Remove:** no conviction + stale >60 days, or conviction <5, or >50% above target
 
 ### `scripts/dashboard.py`
-Unified HTML dashboard combining portfolio + watchlist data into one interactive view. 5 tabs: Portfolio Overview (donut charts, metrics, account bars), Holdings, Opportunity Map (RSI vs sector-relative valuation), Earnings Calendar, Trading Plan (rendered from latest `portfolio/plans/PLAN-*.md`, "At a Glance" first).
+Unified HTML dashboard combining portfolio + watchlist data into one interactive view. 5 tabs: Portfolio Overview (metrics, donut charts, **Instrument & Exposure** panel from `exposure.py`, account bars), Holdings, Opportunity Map (RSI vs sector-relative valuation), Earnings Calendar, Trading Plan (rendered from latest `portfolio/plans/PLAN-*.md`, "At a Glance" first).
 
 **Holdings tab:** cross-account table by sector with technicals (1Y trend, vs 200D, off high, RSI, fwd P/E), conviction, target weight, status and action. Held rows named in the latest plan carry a **plan** chip (hover = the planned order; One-Time Orders/Conditionals win over At a Glance and DCA rows). Below the held sectors:
 - **On Deck:** unheld names in the latest plan's order sections, or with a `/plan-stock` in the last 14 days. Same technicals, plus entry target, gap and the planned order.
@@ -459,6 +459,22 @@ Cross-position correlation analysis for portfolio risk. Calculates pairwise Pear
 ```
 
 Severity levels: >=0.85 EXTREME (same position), 0.70-0.85 HIGH (moves together), 0.50-0.70 MODERATE, <0.50 LOW. Outputs: correlated pairs, diversification score (effective independent positions), cluster analysis (auto-labeled by sector/theme), and full correlation matrix. Reads held tickers from piped watchlist JSON or parses portfolio/accounts/*.md directly.
+
+### `scripts/exposure.py`
+How aggressive the portfolio is. Converts stock, leveraged ETFs and options into **stock-equivalent (delta) dollars** and rolls them up by underlying (TSLL → TSLA at 2×). The full methodology, its reasoning and its blind spots are in the script's docstring.
+
+```bash
+.venv/bin/python3 scripts/exposure.py            # terminal report
+.venv/bin/python3 scripts/exposure.py --json     # JSON (the dashboard's Portfolio tab uses it)
+.venv/bin/python3 scripts/exposure.py --offline  # no market data: fallback deltas, no vol columns
+```
+
+- **Capital view:** dollars by bucket (stocks, leveraged ETFs, long options, short options, cash, other). Exact and reconciles to the account totals.
+- **Exposure view:** net and gross exposure (× portfolio value), leveraged + options share, upside capped by covered calls, max assignment of short puts, premium at risk.
+- **Vol-weighted column:** delta $ × (60-day vol ÷ SPY's), because exposure isn't risk.
+- **Realized multiple** for leveraged ETFs: 60-day beta vs nominal leverage.
+
+Deltas come from live chain IVs (Black-Scholes), falling back to realized vol and then a 50% default; fallback rows are flagged. Add new leveraged ETFs to its `LEVERAGED` registry. Correlation is left to `correlation.py`.
 
 ### `scripts/cash-check.py`
 Validates trading plan orders against account cash balances. Parses the latest (or specified) PLAN-*.md and all account files, aggregates planned deployments (DCA, limit orders, LEAPs, CSP collateral) per account, and checks feasibility.
@@ -575,7 +591,7 @@ Buy-write vs buy-hold per underlying since 2016. Self-financing like Cboe's buy-
 ```
 
 ### Tests
-`tests/` (pytest; synthetic data and fake tickers only, since this repo is public). Covers `cc-backtest.py` (pricing, skew/haircut, indicators, each rule filter, daily equity; buy-write vs hold in flat, rally and crash paths), `cc-check.py` (fit, sizing, verdicts, lifecycle stage) and `option-scores.py` CC gates 5–6. Run: `.venv/bin/python3 -m pytest -q`. Extending coverage to the other gate scripts, a pre-commit hook and CI is NOTES.md TODO #12.
+`tests/` (pytest; synthetic data and fake tickers only, since this repo is public). Covers `exposure.py` (option-label parsing, delta dollars, leveraged roll-up, reconciliation), `cc-backtest.py` (pricing, skew/haircut, indicators, each rule filter, daily equity; buy-write vs hold in flat, rally and crash paths), `cc-check.py` (fit, sizing, verdicts, lifecycle stage) and `option-scores.py` CC gates 5–6. Run: `.venv/bin/python3 -m pytest -q`. Extending coverage to the other gate scripts, a pre-commit hook and CI is NOTES.md TODO #12.
 
 ### `scripts/cc-ladder-backtest.py`
 Historical backtest comparing covered-call structures on volatile names: 4× uniform strike vs strike ladder vs strike + timing ladder. Results feed the Ladder Rule in `knowledge/strategies/when-to-cc.md`. Uses yfinance + scipy.

@@ -150,8 +150,8 @@ def build_sector_map(watchlist: list[dict]) -> dict[str, str]:
 
 # --- Tab 1: Portfolio Overview ---
 
-def _build_overview(accounts, holdings, sector_map, date_str):
-    """Portfolio Overview — donut charts, metric cards, account bars."""
+def _build_overview(accounts, holdings, sector_map, date_str, exposure_html=""):
+    """Portfolio Overview — metric cards, donut charts, instrument & exposure panel, account bars."""
     total_value = sum(a['total_value'] for a in accounts)
     total_cash = sum(a['cash'] for a in accounts)
 
@@ -287,10 +287,112 @@ def _build_overview(accounts, holdings, sector_map, date_str):
         {sector_html}
       </div>
     </div>
+    {exposure_html}
     <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;">
       <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Account Breakdown</div>
       <div style="font-size:11px;color:#8b949e;margin-bottom:12px;">Bar length = account value (largest account = full width) · solid = invested · light = cash</div>
       {account_bars}
+    </div>
+    """
+
+
+
+# --- Instrument & Exposure panel (Portfolio tab) ---
+# Data and methodology: scripts/exposure.py (see its docstring for the reasoning
+# behind delta dollars, gross vs net, max assignment and the vol-weighted column).
+
+def _load_exposure():
+    """Run exposure.compute(); None if it fails (the panel is then omitted)."""
+    try:
+        import exposure
+        return exposure.compute()
+    except Exception as e:  # never let the panel break the dashboard
+        print(f"  exposure panel skipped: {e}", file=sys.stderr)
+        return None
+
+
+def _build_exposure_panel(x) -> str:
+    if not x:
+        return ""
+    nav = x["nav"] or 1
+
+    def card(label, value, meaning, tip, color="#e6edf3"):
+        return (f'<div class="metric" title="{tip}"><div class="label">{label}</div>'
+                f'<div class="value" style="color:{color};font-size:22px">{value}</div>'
+                f'<div style="font-size:12px;color:#8b949e;margin-top:4px;line-height:1.4">{meaning}</div></div>')
+
+    net, gross, vw = x["net_x"], x["gross_x"], x["vol_weighted_x"]
+    lev_color = "#f85149" if x["lev_opt_pct"] > 15 else "#d29922" if x["lev_opt_pct"] > 5 else "#3fb950"
+    vw_color = "#f85149" if (vw or 0) > 2 else "#d29922" if (vw or 0) > 1.3 else "#3fb950"
+    gross_note = (f"<br>Gross {gross:.2f}×: hedges are offsetting some exposure" if gross - net > 0.05 else "")
+    cards_top = "".join([
+        card("Market exposure", f"{net:.2f}×",
+             f"A 10% market move ≈ {net*10:.1f}% move in your portfolio. 1.00× = fully in stocks, no leverage{gross_note}",
+             "Stock-equivalent (delta) dollars ÷ portfolio value. Leveraged ETFs and short puts push it up; "
+             "cash and covered calls pull it down. Method: scripts/exposure.py"),
+        card("From leverage & options", f"{x['lev_opt_pct']:.1f}%",
+             "of the portfolio's exposure comes from leveraged ETFs and options, not plain shares",
+             "Absolute delta dollars from leveraged ETFs and options ÷ portfolio value. Under 5% green, 5–15% amber, over 15% red",
+             lev_color),
+        card("Volatility vs S&P 500", f"{vw:.1f}×" if vw is not None else "—",
+             (f"Your holdings are ~{vw:.1f}× as volatile as the same money in the S&P 500 (before diversification)"
+              if vw is not None else "Needs market data"),
+             "Each position's exposure × (its 60-day volatility ÷ SPY's), summed ÷ portfolio value. "
+             "Ignores diversification between holdings, so the whole portfolio swings less than this. Over 1.3× amber, over 2× red",
+             vw_color),
+    ])
+    cards_bottom = "".join([
+        card("Promised to sell (covered calls)", f"${x['upside_capped']/1000:,.0f}K",
+             f"{x['upside_capped']/nav*100:.0f}% of the portfolio is capped at the call strikes. Downside isn't protected",
+             "Strike × 100 × contracts of covered calls sold. Above the strike you keep the premium but not the gain"),
+        card("Promised to buy (short puts)", f"${x['max_assignment']/1000:,.1f}K",
+             "Cash needed if every short put is assigned. That's the real downside, bigger than the option's value",
+             "Strike × 100 × contracts of puts sold"),
+    ])
+
+    names = [("stocks", "Stocks & 1× ETFs", "#2f81f7"), ("leveraged", "Leveraged ETFs", "#f85149"),
+             ("long_opt", "Long options", "#d29922"), ("cash", "Cash", "#6e7681")]
+    pie = [(label, x["capital"][k], color) for k, label, color in names if x["capital"].get(k, 0) > 0]
+    so = x["capital"]["short_opt"]
+    total_pie = sum(v for _, v, _ in pie) or 1
+    fig = go.Figure(data=[go.Pie(
+        labels=[f"{l}  ${v/1000:,.0f}K ({v/total_pie*100:.1f}%)" for l, v, _ in pie],
+        values=[v for _, v, _ in pie], hole=0.55, sort=False, direction="clockwise",
+        texttemplate=[("%{percent:.0%}" if v / total_pie > 0.08 else "") for _, v, _ in pie],
+        textposition="inside", insidetextfont=dict(color="#ffffff", size=12),
+        marker=dict(colors=[c for _, _, c in pie], line=dict(color="#0d1117", width=2)),
+        hovertemplate="<b>%{label}</b><extra></extra>")])
+    fig.update_layout(
+        height=280, margin=dict(t=6, b=6, l=6, r=6),
+        paper_bgcolor="rgba(0,0,0,0)", font=dict(color="#e6edf3", size=11),
+        legend=dict(orientation="v", x=1.0, xanchor="left", y=0.5, yanchor="middle",
+                    font=dict(size=11, color="#c9d1d9"), bgcolor="rgba(0,0,0,0)"))
+    pie_html = fig.to_html(include_plotlyjs=False, full_html=False, div_id="pie-capital")
+
+    notes = []
+    for t, m in x.get("realized_multiples", {}).items():
+        notes.append(f"{t}: nominal {x['leverage_nominal'].get(t, '?')}× daily, realized {m}× over 60 days (decays in choppy markets)")
+    if x["flagged_deltas"]:
+        notes.append("Rough deltas (no live quote): " + ", ".join(x["flagged_deltas"]))
+    notes.append("Delta is a snapshot: far-OTM calls can gain fast, short puts lose faster on a drop. "
+                 "Correlation isn't captured here (see correlation.py). Method: scripts/exposure.py")
+    return f"""
+    <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin-bottom:24px;">
+      <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Instrument &amp; Exposure</div>
+      <div style="font-size:11px;color:#8b949e;margin-bottom:12px;">How aggressive the positions are: everything converted to stock-equivalent dollars (hover a card for its definition)</div>
+      <div style="display:grid;grid-template-columns:3fr 2fr;gap:12px;margin-bottom:14px;align-items:stretch">
+        <div style="display:grid;grid-template-rows:1fr 1fr;gap:12px">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">{cards_top}</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">{cards_bottom}</div>
+        </div>
+        <div class="metric" style="padding:10px 12px;display:flex;flex-direction:column">
+          <div class="label">Where the dollars sit</div>
+          <div style="flex:1;display:flex;align-items:center">{pie_html}</div>
+          <div style="font-size:11px;color:#8b949e">Short options (cost to buy back): {"−" if so < 0 else ""}${abs(so)/1000:,.1f}K</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#8b949e">Per-stock exposure (stock + leveraged ETF + options rolled up): <b>Holdings tab → Exposure columns</b></div>
+      <div style="font-size:11px;color:#8b949e;margin-top:10px;line-height:1.6">{"<br>".join(notes)}</div>
     </div>
     """
 
@@ -808,9 +910,55 @@ def _on_deck_candidates(wl_lookup: dict, held: set) -> list[tuple[str, str, str]
     return [(t, src, order) for t, (src, order) in sorted(found.items())]
 
 
-def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None, portfolio_cash=0.0):
+def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None, portfolio_cash=0.0,
+                          exposure=None):
     """Cross-account holdings table grouped by GICS sector."""
     wl_lookup = {s['ticker']: s for s in watchlist}
+    # Exposure columns (scripts/exposure.py): rolled up to the underlying stock
+    exp_by = {r['underlying']: r for r in (exposure or {}).get('by_underlying', [])}
+    exp_nav = (exposure or {}).get('nav') or 0
+    has_vol = (exposure or {}).get('vol_weighted_x') is not None
+    try:
+        from exposure import LEVERAGED as _LEV
+    except Exception:
+        _LEV = {}
+
+    def _exposure_cells(ticker):
+        """All-in % · leverage+options add-on · vol-weighted %, as three <td>s."""
+        dim = '<td style="text-align:center;color:#484f58;">—</td>'
+        if not exposure or not exp_nav:
+            return dim * 3
+        if ticker in _LEV and ticker not in exp_by:
+            root = _LEV[ticker][0]
+            note = f'<span style="color:#8b949e;font-size:11px;" title="Leveraged ETF: its exposure is counted in the {root} row at {_LEV[ticker][1]:g}×">→ {root}</span>'
+            return f'<td style="text-align:center;">{note}</td>' + dim * 2
+        r = exp_by.get(ticker)
+        if not r:
+            return dim * 3
+        pct = r['delta_dollars'] / exp_nav * 100
+        addon = (r['leveraged'] + r['options']) / exp_nav * 100
+        accts = ', '.join(ACCOUNT_DISPLAY.get(a, a) for a in r['accounts'])
+        tip = (f"Stock ${r['stocks']:,.0f} + leveraged ETF ${r['leveraged']:,.0f} + options ${r['options']:,.0f} "
+               f"= ${r['delta_dollars']:,.0f} stock-equivalent ({accts})")
+        all_in = f'<td style="text-align:center;font-weight:600;" title="{tip}">{pct:.1f}%</td>'
+        extras = []
+        if abs(addon) >= 0.05:
+            c = '#f85149' if addon > 0.5 else '#3fb950' if addon < 0 else '#d29922'
+            extras.append(f'<span style="color:{c};">{addon:+.1f}%</span>')
+        if r['max_assignment']:
+            extras.append(f'<span style="color:#8b949e;font-size:11px;" title="Short puts: cash needed if assigned">puts ${r["max_assignment"]/1000:,.1f}K</span>')
+        if r['upside_capped']:
+            extras.append(f'<span style="color:#8b949e;font-size:11px;" title="Covered calls: strike × 100 × contracts (caps upside only)">cap ${r["upside_capped"]/1000:,.0f}K</span>')
+        lev = f'<td style="text-align:center;white-space:nowrap;">{"<br>".join(extras) or "—"}</td>'
+        if has_vol:
+            v = r['vol_weighted'] / exp_nav * 100
+            ratio = r['vol_weighted'] / r['delta_dollars'] if r['delta_dollars'] else 0
+            c = '#f85149' if ratio > 3 else '#d29922' if ratio > 1.8 else '#e6edf3'
+            vw = (f'<td style="text-align:center;color:{c};" title="Exposure × (60-day volatility ÷ SPY\'s) = '
+                  f'{ratio:.1f}× SPY\'s volatility">{v:.1f}%</td>')
+        else:
+            vw = dim
+        return all_in + lev + vw
 
     # Aggregate per ticker
     ticker_data = {}
@@ -1083,6 +1231,7 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
             f'<td></td><td></td><td></td>'
             f'<td style="text-align:right;font-size:15px;">${sector_total/1000:.0f}K</td>'
             f'<td>{_alloc_bar(sector_pct)}</td>'
+            f'<td></td><td></td><td></td>'
             f'<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'
         )
 
@@ -1102,6 +1251,7 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
                 f'<td style="text-align:right;white-space:nowrap;">{_price_cell(d.get("price"), d.get("spark"))}</td>'
                 f'<td style="text-align:right;">{value}</td>'
                 f'<td>{_alloc_bar(pct)}</td>'
+                f'{_exposure_cells(d["ticker"])}'
                 f'<td style="text-align:center;">{_trend_chart(d.get("trend_px"), d.get("trend_sma"), d.get("trend_hi_idx"), d.get("above_sma200"))}</td>'
                 f'<td style="text-align:center;">{_pct_cell(d.get("pct_vs_sma200"))}</td>'
                 f'<td style="text-align:center;">{_pct_cell(d.get("pct_off_high"), good_above=-5.0)}</td>'
@@ -1130,7 +1280,7 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
             f'<td style="color:#58a6ff;font-size:12px;">{source}</td>'
             '<td></td>'
             f'<td style="text-align:right;white-space:nowrap;">{_price_cell(d.get("price"), d.get("spark"))}</td>'
-            '<td style="text-align:right;color:#484f58;">—</td><td></td>'
+            '<td style="text-align:right;color:#484f58;">—</td><td></td><td></td><td></td><td></td>'
             f'<td style="text-align:center;">{_trend_chart(d.get("trend_px"), d.get("trend_sma"), d.get("trend_hi_idx"), d.get("above_sma200"))}</td>'
             f'<td style="text-align:center;">{_pct_cell(d.get("pct_vs_sma200"))}</td>'
             f'<td style="text-align:center;">{_pct_cell(d.get("pct_off_high"), good_above=-5.0)}</td>'
@@ -1149,7 +1299,7 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
                  f'style="cursor:pointer;background:#161b22;font-weight:600;border-top:2px solid #30363d;"'
                  if toggle_class else ' style="background:#161b22;font-weight:600;border-top:2px solid #30363d;"')
         arrow = '<span class="arw">▸</span> ' if toggle_class else ''
-        return (f'<tr{click}><td colspan="15" style="border-left:4px solid {color};padding-left:12px;">'
+        return (f'<tr{click}><td colspan="18" style="border-left:4px solid {color};padding-left:12px;">'
                 f'{arrow}{title} <span style="color:#484f58;font-weight:400;font-size:12px;">{note}</span> '
                 f'<span class="tip" title="{tip}">&#9432;</span></td></tr>')
 
@@ -1196,7 +1346,7 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
         f'<td colspan="5" style="padding-left:12px;">If all targets were met '
         f'<span class="tip" title="Formula names at their target; exceptions at their current weight clamped into their band; '
         f'names without conviction unchanged; cash kept at today\'s level">&#9432;</span></td>'
-        f'<td colspan="11" style="white-space:nowrap;">Holdings <b>{target_sum:.1f}%</b> '
+        f'<td colspan="13" style="white-space:nowrap;">Holdings <b>{target_sum:.1f}%</b> '
         f'<span style="color:#8b949e;font-weight:400;">(today {actual_sum:.1f}%)</span> + cash {cash_pct:.1f}% '
         f'+ pending {pending_pct:.1f}% = '
         f'<span style="color:{color};">{total_if:.1f}%</span> '
@@ -1211,6 +1361,9 @@ def _build_holdings_table(holdings, watchlist, sector_map, portfolio_total=None,
         '<th style="text-align:right;"><span style="white-space:nowrap;">Price&nbsp;<span class="tip" title="Latest price (live during market hours, else the last close). % = change vs the previous trading day\'s close">&#9432;</span></span></th>'
         '<th style="text-align:right;min-width:90px;">Value</th>'
         '<th style="min-width:130px;">% Portfolio</th>'
+        '<th style="text-align:center;border-left:1px solid #30363d;"><span style="white-space:nowrap;">All-in&nbsp;<span class="tip" title="EXPOSURE group. Stock-equivalent (delta) dollars as % of the portfolio: shares + leveraged ETFs (at their leverage) + options (delta × 100 × contracts × price), rolled up to the underlying. Hover a value for the breakdown. Method: scripts/exposure.py">&#9432;</span></span></th>'
+        '<th style="text-align:center;"><span style="white-space:nowrap;">Lev + options&nbsp;<span class="tip" title="What leveraged ETFs and options add (+) or subtract (−) on top of the shares, in % of the portfolio. puts = cash needed if short puts are assigned; cap = upside capped by covered calls">&#9432;</span></span></th>'
+        '<th style="text-align:center;border-right:1px solid #30363d;"><span style="white-space:nowrap;">Vol-wtd&nbsp;<span class="tip" title="All-in exposure × (60-day volatility ÷ SPY\'s): the same dollars count more in a volatile stock. Red &gt; 3× SPY\'s volatility, amber &gt; 1.8×. Exposure is not risk; this is the risk-adjusted view">&#9432;</span></span></th>'
         '<th style="text-align:center;"><span style="white-space:nowrap;">Trend 1Y&nbsp;<span class="tip" title="1-year price (green above / red below the 200-day average), dashed line = 200-day average, dot = 52-week high">&#9432;</span></span></th>'
         '<th style="text-align:center;"><span style="white-space:nowrap;">vs 200D&nbsp;<span class="tip" title="% above/below the 200-day average. Positive = long-term uptrend; below −20% = deep downtrend">&#9432;</span></span></th>'
         '<th style="text-align:center;"><span style="white-space:nowrap;">Off High&nbsp;<span class="tip" title="% below the 52-week high: how much has been given back. Use with RSI to judge dip vs breakdown">&#9432;</span></span></th>'
@@ -1649,7 +1802,9 @@ def generate_dashboard(watchlist, accounts, holdings, sector_map, no_open=False)
     total_value = sum(a['total_value'] for a in accounts)
     n_positions = len(holdings)
 
-    overview_html = _build_overview(accounts, holdings, sector_map, date_str)
+    exposure_data = _load_exposure()
+    overview_html = _build_overview(accounts, holdings, sector_map, date_str,
+                                    exposure_html=_build_exposure_panel(exposure_data))
 
     all_stocks = [s for s in watchlist if s.get('tier') in ('active', 'candidate', 'passive')]
     scatter_html = _build_opportunity_map(all_stocks, sector_map, date_str)
@@ -1684,7 +1839,8 @@ def generate_dashboard(watchlist, accounts, holdings, sector_map, no_open=False)
         '</div>')
     holdings_html = _build_holdings_table(holdings, watchlist, sector_map,
                                           sum(a['total_value'] for a in accounts),
-                                          sum(a['cash'] for a in accounts))
+                                          sum(a['cash'] for a in accounts),
+                                          exposure=exposure_data)
 
     # Trading plan (optional — from most recent PLAN markdown)
     plan_html, plan_date = _load_latest_plan()
@@ -1735,7 +1891,6 @@ th {{ text-align:left; padding:8px 8px; border-bottom:2px solid var(--border);
 </style>
 </head><body>
 <h1>Dashboard</h1>
-<p class="subtitle">Generated {date_str} &middot; {n_positions} positions &middot; ${total_value/1000:.0f}K portfolio</p>
 <div class="tabs">
   <div class="tab active" onclick="showTab('overview')">Portfolio</div>
   <div class="tab" onclick="showTab('holdings')">Holdings</div>

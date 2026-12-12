@@ -233,9 +233,11 @@ def parse_portfolio_holdings() -> dict[str, list[dict]]:
                                 if c.startswith('% of acct') or c.startswith('% acct')), 4)
                 continue
 
-            # Equity row: first cell is a valid ticker (1-5 uppercase letters)
-            if re.match(r'^[A-Z]{1,5}$', first):
-                ticker = first
+            # Equity row: first cell is a valid ticker (1-5 uppercase letters),
+            # optionally tagged like "TSLL (W)" (wash-sale marker from the brokerage)
+            eq_m = re.match(r'^([A-Z]{1,5})(?:\s+\([A-Za-z]{1,3}\))?$', first)
+            if eq_m:
+                ticker = eq_m.group(1)
                 shares = _parse_number(cells[1]) if len(cells) > 1 else None
                 value = _parse_dollar(cells[col_value]) if len(cells) > col_value else None
                 pct = _parse_pct(cells[col_pct]) if len(cells) > col_pct else None
