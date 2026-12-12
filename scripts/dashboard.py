@@ -316,38 +316,78 @@ def _build_exposure_panel(x) -> str:
         return ""
     nav = x["nav"] or 1
 
-    def card(label, value, meaning, tip, color="#e6edf3"):
-        return (f'<div class="metric" title="{tip}"><div class="label">{label}</div>'
+    CHIP = {"ok": ("Healthy", "#3fb950"), "watch": ("Watch", "#d29922"), "high": ("High", "#f85149")}
+
+    def card(label, value, meaning, tip, color="#e6edf3", status=None, scale=""):
+        chip = ""
+        if status:
+            t, c = CHIP[status]
+            color = c
+            chip = (f'<span style="float:right;font-size:11px;font-weight:600;color:{c};border:1px solid {c};'
+                    f'border-radius:10px;padding:1px 8px">{t}</span>')
+        sc = f'<div style="font-size:11px;color:#6e7681;margin-top:6px">{scale}</div>' if scale else ""
+        return (f'<div class="metric" title="{tip}"><div class="label">{chip}{label}</div>'
                 f'<div class="value" style="color:{color};font-size:22px">{value}</div>'
-                f'<div style="font-size:12px;color:#8b949e;margin-top:4px;line-height:1.4">{meaning}</div></div>')
+                f'<div style="font-size:12px;color:#8b949e;margin-top:4px;line-height:1.4">{meaning}</div>{sc}</div>')
+
+    def band(v, watch, high):
+        return "high" if v >= high else "watch" if v >= watch else "ok"
 
     net, gross, vw = x["net_x"], x["gross_x"], x["vol_weighted_x"]
     lev_color = "#f85149" if x["lev_opt_pct"] > 15 else "#d29922" if x["lev_opt_pct"] > 5 else "#3fb950"
     vw_color = "#f85149" if (vw or 0) > 2 else "#d29922" if (vw or 0) > 1.3 else "#3fb950"
     gross_note = (f"<br>Gross {gross:.2f}×: hedges are offsetting some exposure" if gross - net > 0.05 else "")
+    cash = max(x["capital"].get("cash", 0), 1)
+    capped_pct = x["upside_capped"] / nav * 100
+    put_cover = x["max_assignment"] / cash * 100
+    st_net = "high" if net >= 1.3 or net < 0.5 else "watch" if net >= 1.1 or net < 0.7 else "ok"
+    st_lev = band(x["lev_opt_pct"], 5, 15)
+    st_vw = band(vw, 1.3, 2.0) if vw is not None else None
+    st_cap = band(capped_pct, 25, 40)
+    st_put = band(put_cover, 50, 100)
+    statuses = [st_net, st_lev, st_vw, st_cap, st_put]
+    worst = "high" if "high" in statuses else "watch" if "watch" in statuses else "ok"
+    flags = {"Market exposure": st_net, "leverage & options": st_lev, "volatility": st_vw,
+             "covered-call cap": st_cap, "short-put assignment": st_put}
+    hot = [k for k, v in flags.items() if v == "high"]
+    warm = [k for k, v in flags.items() if v == "watch"]
+    verdict_txt = {"ok": "Healthy: no metric outside its normal range.",
+                   "watch": "Mostly healthy. Keep an eye on: " + ", ".join(warm) + ".",
+                   "high": "High on " + ", ".join(hot) + (". Watch: " + ", ".join(warm) if warm else "") + "."}[worst]
+    if st_vw == "high" and st_net == "ok":
+        verdict_txt += (" You're not leveraged overall; the risk comes from owning very volatile names "
+                        "(see Vol-wtd on the Holdings tab).")
+    vt, vc = CHIP[worst]
+    verdict_html = (f'<div style="font-size:13px;margin-bottom:12px;padding:8px 12px;border-left:3px solid {vc};'
+                    f'background:#0d1117;border-radius:4px"><b style="color:{vc}">{vt if worst != "high" else "Aggressive"}</b> · '
+                    f'{verdict_txt.split(": ", 1)[-1] if worst == "ok" else verdict_txt}</div>')
+
     cards_top = "".join([
         card("Market exposure", f"{net:.2f}×",
              f"A 10% market move ≈ {net*10:.1f}% move in your portfolio. 1.00× = fully in stocks, no leverage{gross_note}",
              "Stock-equivalent (delta) dollars ÷ portfolio value. Leveraged ETFs and short puts push it up; "
-             "cash and covered calls pull it down. Method: scripts/exposure.py"),
+             "cash and covered calls pull it down. Bands (judgment): 0.7–1.1 normal, 1.1–1.3 or under 0.7 watch, over 1.3 high",
+             status=st_net, scale="Normal 0.7–1.1× · watch 1.1–1.3× · high &gt;1.3×"),
         card("From leverage & options", f"{x['lev_opt_pct']:.1f}%",
              "of the portfolio's exposure comes from leveraged ETFs and options, not plain shares",
-             "Absolute delta dollars from leveraged ETFs and options ÷ portfolio value. Under 5% green, 5–15% amber, over 15% red",
-             lev_color),
+             "Absolute delta dollars from leveraged ETFs and options ÷ portfolio value. Bands (judgment): under 5% low, 5–15% watch, over 15% high",
+             status=st_lev, scale="Low &lt;5% · watch 5–15% · high &gt;15%"),
         card("Volatility vs S&P 500", f"{vw:.1f}×" if vw is not None else "—",
              (f"Your holdings are ~{vw:.1f}× as volatile as the same money in the S&P 500 (before diversification)"
               if vw is not None else "Needs market data"),
              "Each position's exposure × (its 60-day volatility ÷ SPY's), summed ÷ portfolio value. "
-             "Ignores diversification between holdings, so the whole portfolio swings less than this. Over 1.3× amber, over 2× red",
-             vw_color),
+             "Ignores diversification between holdings, so the whole portfolio swings less than this. Bands (judgment): under 1.3× market-like, 1.3–2× growth-tilted, over 2× aggressive",
+             status=st_vw, scale="Market-like &lt;1.3× · growth 1.3–2× · aggressive &gt;2×"),
     ])
     cards_bottom = "".join([
         card("Promised to sell (covered calls)", f"${x['upside_capped']/1000:,.0f}K",
              f"{x['upside_capped']/nav*100:.0f}% of the portfolio is capped at the call strikes. Downside isn't protected",
-             "Strike × 100 × contracts of covered calls sold. Above the strike you keep the premium but not the gain"),
+             "Strike × 100 × contracts of covered calls sold. Above the strike you keep the premium but not the gain. Bands (judgment): under 25% of portfolio fine, 25–40% watch, over 40% high (gives up too much rally)",
+             status=st_cap, scale="Fine &lt;25% of portfolio · watch 25–40% · high &gt;40%"),
         card("Promised to buy (short puts)", f"${x['max_assignment']/1000:,.1f}K",
              "Cash needed if every short put is assigned. That's the real downside, bigger than the option's value",
-             "Strike × 100 × contracts of puts sold"),
+             "Strike × 100 × contracts of puts sold. Bands: under 50% of total cash fine, 50–100% watch, over 100% high (couldn't pay for all assignments)",
+             status=st_put, scale=f"Uses {put_cover:.0f}% of your cash · watch &gt;50% · high &gt;100%"),
     ])
 
     names = [("stocks", "Stocks & 1× ETFs", "#2f81f7"), ("leveraged", "Leveraged ETFs", "#f85149"),
@@ -369,17 +409,23 @@ def _build_exposure_panel(x) -> str:
                     font=dict(size=11, color="#c9d1d9"), bgcolor="rgba(0,0,0,0)"))
     pie_html = fig.to_html(include_plotlyjs=False, full_html=False, div_id="pie-capital")
 
+    # Footnote only when something needs attention
     notes = []
     for t, m in x.get("realized_multiples", {}).items():
-        notes.append(f"{t}: nominal {x['leverage_nominal'].get(t, '?')}× daily, realized {m}× over 60 days (decays in choppy markets)")
+        nominal = x["leverage_nominal"].get(t)
+        if nominal and m is not None and abs(m - nominal) / nominal > 0.10:
+            notes.append(f"{t} is behaving like {m}×, not its nominal {nominal:g}× (60-day beta): "
+                         f"leveraged-ETF decay in a choppy market")
     if x["flagged_deltas"]:
         notes.append("Rough deltas (no live quote): " + ", ".join(x["flagged_deltas"]))
-    notes.append("Delta is a snapshot: far-OTM calls can gain fast, short puts lose faster on a drop. "
-                 "Correlation isn't captured here (see correlation.py). Method: scripts/exposure.py")
+    caveat = ("Delta is a snapshot: far out-of-the-money calls gain exposure fast in a rally, and short puts "
+              "add exposure fast in a drop. Correlation between holdings isn't captured (see correlation.py). "
+              "Method: scripts/exposure.py")
     return f"""
     <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin-bottom:24px;">
-      <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Instrument &amp; Exposure</div>
+      <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Instrument &amp; Exposure <span class="tip" title="{caveat}">&#9432;</span></div>
       <div style="font-size:11px;color:#8b949e;margin-bottom:12px;">How aggressive the positions are: everything converted to stock-equivalent dollars (hover a card for its definition)</div>
+      {verdict_html}
       <div style="display:grid;grid-template-columns:3fr 2fr;gap:12px;margin-bottom:14px;align-items:stretch">
         <div style="display:grid;grid-template-rows:1fr 1fr;gap:12px">
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">{cards_top}</div>
@@ -392,7 +438,7 @@ def _build_exposure_panel(x) -> str:
         </div>
       </div>
       <div style="font-size:12px;color:#8b949e">Per-stock exposure (stock + leveraged ETF + options rolled up): <b>Holdings tab → Exposure columns</b></div>
-      <div style="font-size:11px;color:#8b949e;margin-top:10px;line-height:1.6">{"<br>".join(notes)}</div>
+      {('<div style="font-size:11px;color:#d29922;margin-top:10px;line-height:1.6">' + "<br>".join(notes) + "</div>") if notes else ""}
     </div>
     """
 
