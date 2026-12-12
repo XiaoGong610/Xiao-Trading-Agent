@@ -418,8 +418,19 @@ def _build_exposure_panel(x) -> str:
                          f"leveraged-ETF decay in a choppy market")
     if x["flagged_deltas"]:
         notes.append("Rough deltas (no live quote): " + ", ".join(x["flagged_deltas"]))
-    caveat = ("Delta is a snapshot: far out-of-the-money calls gain exposure fast in a rally, and short puts "
-              "add exposure fast in a drop. Correlation between holdings isn't captured (see correlation.py). "
+    caveat = ("HOW TO READ THIS: it answers how aggressive the portfolio is. Every holding is converted to "
+              "stock-equivalent dollars: a share counts as itself, a 2x ETF counts double, and an option counts as "
+              "the shares it moves like (its delta). &#10;&#10;"
+              "1. Start with the verdict line: the worst status across the cards. &#10;"
+              "2. Market exposure = how much you move with the market (size and leverage). &#10;"
+              "3. Leverage & options = how much of that comes from leveraged ETFs and options. &#10;"
+              "4. Volatility vs S&P 500 = how wild your holdings are. It can be high even with no leverage. &#10;"
+              "5. Promised to sell / buy = what your covered calls and short puts commit you to. &#10;"
+              "6. The donut = where the actual dollars sit. &#10;&#10;"
+              "Green = normal range, amber = keep an eye on it, red = aggressive. The bands are judgment calls "
+              "(hover each card for its band). Per-stock detail: Holdings tab, Exposure columns. &#10;&#10;"
+              "Limits: delta is a snapshot (out-of-the-money calls gain exposure fast in a rally, short puts add "
+              "exposure fast in a drop), and correlation between holdings isn't counted (see correlation.py). "
               "Method: scripts/exposure.py")
     return f"""
     <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin-bottom:24px;">
