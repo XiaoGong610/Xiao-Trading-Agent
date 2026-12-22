@@ -188,13 +188,59 @@ def get_holdings_from_stdin_raw(raw: str) -> dict[str, dict]:
 # Correlation engine
 # ---------------------------------------------------------------------------
 
+DOWNLOAD_DEADLINE_S = 180   # whole batch; yfinance's own timeout is per request and a stuck thread can hang forever
+STDIN_WAIT_S = 300          # piped producers (watchlist.py --json) can take minutes before writing anything
+
+
+def download_with_deadline(tickers: list[str], period: str, deadline_s: float = DOWNLOAD_DEADLINE_S,
+                           downloader=None) -> pd.DataFrame:
+    """yf.download with a hard overall deadline. Raises TimeoutError instead of blocking forever.
+
+    Runs in a daemon thread: a stuck request can't be cancelled, but it won't keep the process alive.
+    """
+    import threading
+    downloader = downloader or yf.download
+    box = {}
+
+    def work():
+        try:
+            box["data"] = downloader(tickers, period=period, progress=False, group_by="ticker", timeout=20)
+        except Exception as e:   # surfaced to the caller below
+            box["error"] = e
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(deadline_s)
+    if t.is_alive():
+        raise TimeoutError(f"price download did not finish in {deadline_s:.0f}s (Yahoo hung or rate-limited)")
+    if "error" in box:
+        raise box["error"]
+    return box["data"]
+
+
+def read_piped_stdin(wait_s: float = STDIN_WAIT_S) -> str:
+    """Return piped stdin, or "" if stdin is a TTY, closed, or sends nothing within wait_s."""
+    import select
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return ""
+        ready, _, _ = select.select([sys.stdin], [], [], wait_s)
+        return sys.stdin.read().strip() if ready else ""
+    except (OSError, ValueError):
+        return ""
+
+
 def fetch_returns(tickers: list[str], period: str = "6mo") -> pd.DataFrame:
     """Fetch daily returns for all tickers. Returns DataFrame of pct changes."""
     if not tickers:
         return pd.DataFrame()
 
     print(f"Fetching 6-month price history for {len(tickers)} tickers...", file=sys.stderr)
-    data = yf.download(tickers, period=period, progress=False, group_by="ticker")
+    try:
+        data = download_with_deadline(tickers, period)
+    except TimeoutError as e:
+        print(f"Error: {e}. Try again in a few minutes.", file=sys.stderr)
+        sys.exit(2)
 
     returns = {}
     for ticker in tickers:
@@ -636,21 +682,11 @@ def main():
                         help="Price history period (default: 6mo)")
     args = parser.parse_args()
 
-    # Get holdings: piped stdin or parse account files
-    stdin_piped = False
-    try:
-        stdin_piped = not sys.stdin.isatty()
-    except Exception:
-        pass
-
-    if stdin_piped:
+    # Get holdings: piped watchlist JSON, else the account files
+    raw = read_piped_stdin()
+    if raw:
         print("Reading holdings from stdin (watchlist JSON)...", file=sys.stderr)
-        raw = sys.stdin.read().strip()
-        if raw:
-            holdings = get_holdings_from_stdin_raw(raw)
-        else:
-            print("Empty stdin, falling back to account files...", file=sys.stderr)
-            holdings = parse_portfolio_holdings()
+        holdings = get_holdings_from_stdin_raw(raw)
     else:
         print("Parsing portfolio account files...", file=sys.stderr)
         holdings = parse_portfolio_holdings()

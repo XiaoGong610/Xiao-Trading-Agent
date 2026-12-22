@@ -286,10 +286,19 @@ def compute_composite(stock: dict) -> dict:
 
 def read_watchlist_json() -> list[dict]:
     """Read watchlist JSON from stdin or by running watchlist.py internally."""
-    # Check if stdin has data (piped)
-    if not sys.stdin.isatty():
+    # Piped data (watchlist.py --json can take minutes before it writes). A non-TTY stdin that
+    # never sends anything (agent shells, cron) falls through after the wait instead of blocking.
+    import select
+    raw = ""
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            ready, _, _ = select.select([sys.stdin], [], [], 300)
+            raw = sys.stdin.read().strip() if ready else ""
+    except (OSError, ValueError):
+        raw = ""
+    if raw:
         try:
-            return json.load(sys.stdin)
+            return json.loads(raw)
         except json.JSONDecodeError as e:
             print(f"Error reading piped JSON: {e}", file=sys.stderr)
             sys.exit(1)

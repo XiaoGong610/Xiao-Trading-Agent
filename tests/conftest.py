@@ -29,3 +29,13 @@ def ccc():
 @pytest.fixture(scope="session")
 def osc():
     return load_script("option-scores.py")
+
+
+@pytest.fixture(scope="session")
+def cyc():
+    return load_script("crypto-cycle.py")
+
+
+@pytest.fixture(scope="session")
+def corr():
+    return load_script("correlation.py")

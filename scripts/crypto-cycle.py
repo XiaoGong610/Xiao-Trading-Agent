@@ -142,7 +142,11 @@ def format_dashboard(metrics: dict) -> str:
         lines.append("")
         lines.append("  Component Scores (0-10):")
         for name, score in metrics["sub_scores"].items():
-            bar = "█" * int(score) + "░" * (10 - int(score))
+            if score is None:
+                lines.append(f"    {name:<20s} {'·' * 10} n/a")
+                continue
+            filled = max(0, min(10, int(score)))
+            bar = "█" * filled + "░" * (10 - filled)
             lines.append(f"    {name:<20s} {bar} {score:.1f}")
 
     lines.append("")
@@ -198,8 +202,11 @@ def format_markdown(metrics: dict) -> str:
     if metrics.get("realized_price"):
         lines.append(f"| Realized Price | ${metrics['realized_price']:,.0f} | — | BTC cost basis of all holders |")
     if metrics.get("price"):
-        premium = ((metrics['price'] / metrics['realized_price']) - 1) * 100
-        lines.append(f"| BTC Price | ${metrics['price']:,.0f} | — | {premium:+.1f}% vs realized price |")
+        if metrics.get("realized_price"):
+            premium = ((metrics['price'] / metrics['realized_price']) - 1) * 100
+            lines.append(f"| BTC Price | ${metrics['price']:,.0f} | — | {premium:+.1f}% vs realized price |")
+        else:
+            lines.append(f"| BTC Price | ${metrics['price']:,.0f} | — | realized price unavailable |")
 
     if metrics.get("sub_scores"):
         lines.append("")
@@ -208,7 +215,7 @@ def format_markdown(metrics: dict) -> str:
         lines.append("| Component | Score |")
         lines.append("|-----------|-------|")
         for name, score in metrics["sub_scores"].items():
-            lines.append(f"| {name} | {score:.1f} |")
+            lines.append(f"| {name} | {'n/a' if score is None else f'{score:.1f}'} |")
 
     lines.append("")
     lines.append(f"*Source: BGeometrics (bitcoin-data.com) | Updated: {date}*")
@@ -281,7 +288,9 @@ def main():
     print(format_dashboard(metrics))
 
     # Save to knowledge file
-    if args.save:
+    if args.save and not any(metrics.get(k) is not None for k in ("composite_score", "mvrv", "nupl", "realized_price")):
+        print("\n⚠️  No on-chain data fetched (rate limited?). Knowledge file left unchanged.", file=sys.stderr)
+    elif args.save:
         kb_path = Path(__file__).parent.parent / "knowledge" / "frameworks" / "crypto-cycles.md"
         if kb_path.exists():
             content = kb_path.read_text()
