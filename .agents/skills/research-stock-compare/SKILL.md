@@ -1,8 +1,11 @@
 ---
+name: research-stock-compare
 description: Compare researched stocks head-to-head and pick the best trading opportunity
 ---
 
-Compare these stocks and rank them for the best trading opportunity: $ARGUMENTS
+**Input:** `TICKERS` = the tickers to compare. Claude Code fills it in: `TICKERS` = $ARGUMENTS. Codex: take it from the user's request.
+
+Compare these stocks and rank them for the best trading opportunity: TICKERS
 
 The argument is a comma-separated list of tickers (e.g., "AAPL, TSLA, NVDA, AMZN, MSFT"). These should already be researched individually via `/research-stock` — this skill does the head-to-head comparison to decide which one to trade.
 

@@ -1,8 +1,11 @@
 ---
+name: plan-stock
 description: Full pre-trade analysis plan — research, strategy fit, and trade setup
 ---
 
-Run a complete pre-trade analysis for: $ARGUMENTS
+**Input:** `TICKER` = the ticker to plan. Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+Run a complete pre-trade analysis for: TICKER
 
 The argument is just a ticker (e.g., "AAPL", "TSLA").
 

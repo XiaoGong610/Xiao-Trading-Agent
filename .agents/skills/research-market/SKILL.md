@@ -1,4 +1,5 @@
 ---
+name: research-market
 description: Broad market overview — where is money flowing, what sectors are hot, what's next
 ---
 

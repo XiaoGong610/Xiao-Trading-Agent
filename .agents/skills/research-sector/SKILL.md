@@ -1,8 +1,11 @@
 ---
+name: research-sector
 description: Research a market sector and identify candidate stocks
 ---
 
-Research the following sector or theme and identify candidate stocks: $ARGUMENTS
+**Input:** `SECTOR` = the sector or theme to research. Claude Code fills it in: `SECTOR` = $ARGUMENTS. Codex: take it from the user's request.
+
+Research the following sector or theme and identify candidate stocks: SECTOR
 
 The argument can be a traditional sector (e.g., "healthcare", "energy", "financials") or a cross-sector investment theme (e.g., "ai-infrastructure", "defense", "glp-1"). Themes cut across traditional sector boundaries — pull relevant stocks from wherever they sit.
 

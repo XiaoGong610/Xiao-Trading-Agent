@@ -1,19 +1,22 @@
 ---
+name: research-stock
 description: Deep-dive research on a stock
 ---
 
-Research the stock: $ARGUMENTS
+**Input:** `TICKER` = the ticker to research (uppercase). Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+Research the stock: TICKER
 
 This is a strategy-agnostic fundamentals and sentiment analysis. Focus on whether this is a good company to have conviction in — the user may use the research to inform any strategy (DCA, theta gang, buy-and-hold, etc.). Do NOT cover options-specific analysis (IV, Greeks, strikes, premiums).
 
 **Step 1:** Run the data script to get current price, technicals, and fundamentals:
 ```bash
-.venv/bin/python3 scripts/technicals.py $ARGUMENTS --options
+.venv/bin/python3 scripts/technicals.py TICKER --options
 ```
 
 **Step 2a:** Fetch retail sentiment (no API key needed):
 ```bash
-.venv/bin/python3 scripts/sentiment.py $ARGUMENTS --md
+.venv/bin/python3 scripts/sentiment.py TICKER --md
 ```
 Use the StockTwits bull/bear ratio and Reddit post volume to inform the Market Sentiment section. If StockTwits skews >65% bullish, flag potential retail hype. If >65% bearish, note as contrarian signal.
 
@@ -28,7 +31,7 @@ Read `knowledge/reference/influencers.md` for the list of tracked accounts. Sear
 "@handle" sector_keyword 2026     # extra search for accounts whose focus matches the sector
 ```
 
-Use the X MCP timeline/search tools if they're available. Otherwise use web search.
+Use X/Twitter tools or a browser if available (Claude in Chrome, a browser MCP). Otherwise use web search.
 
 **Record the result for every account, including "no mention found".** A missing line looks the same as a skipped check, so write it out. If an account turns out to cover a stock or sector its focus didn't list, add that to its row in `influencers.md`.
 
@@ -231,7 +234,7 @@ Pick one (or a combination) and explain why it suits this stock right now.
 
 ---
 
-Save the output to `research/stocks/$ARGUMENTS.md` (use uppercase ticker as filename).
+Save the output to `research/stocks/TICKER.md` (use uppercase ticker as filename).
 Start the entry with a date separator: `---` followed by `# TICKER — Research | YYYY-MM-DD`.
 If the file already exists, prepend the new analysis above all previous entries (after the YAML frontmatter block). Never remove historical entries.
 

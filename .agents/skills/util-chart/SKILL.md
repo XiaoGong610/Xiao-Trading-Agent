@@ -1,8 +1,11 @@
 ---
+name: util-chart
 description: Plot interactive stock price chart with optional strategy overlays
 ---
 
-Generate an interactive chart for: $ARGUMENTS
+**Input:** `TICKER` = the ticker to chart, plus any options. Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+Generate an interactive chart for: TICKER
 
 The argument format is: TICKER [PERIOD] [OVERLAYS]
 - TICKER: stock symbol (e.g., AMZN, TSLA)

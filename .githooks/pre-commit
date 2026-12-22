@@ -1,7 +1,14 @@
 #!/bin/sh
-# Block personal portfolio data from this public repo. See scripts/privacy-check.py.
+# 1. Skills live in one place (.agents/skills/, shared by Claude Code and Codex).
+# 2. Block personal portfolio data from this public repo. See scripts/privacy-check.py.
 # Bypass a one-off false positive with: git commit --no-verify
 ROOT=$(git rev-parse --show-toplevel)
+
+if git diff --cached --name-only --diff-filter=ACR | grep -q '^\.claude/commands/'; then
+    echo "pre-commit: skills go in .agents/skills/<name>/SKILL.md (shared with Codex), not .claude/commands/." >&2
+    exit 1
+fi
+
 PY="$ROOT/.venv/bin/python3"
 [ -x "$PY" ] || PY=python3
 exec "$PY" "$ROOT/scripts/privacy-check.py"

@@ -1,3 +1,8 @@
+---
+name: watchlist
+description: Manage the watchlist — triage, add stocks, or auto-refresh the top priorities.
+---
+
 Manage the watchlist — triage, add stocks, or auto-refresh the top priorities.
 
 This skill wraps `scripts/watchlist.py` and orchestrates watchlist operations.
@@ -53,7 +58,7 @@ Run `/research-stock` on the top N stocks from the refresh queue. Default N=5, o
 .venv/bin/python3 scripts/watchlist.py --auto --top N
 ```
 
-Then run `/research-stock TICKER` for each ticker in the output. Run them in parallel using the Agent tool for efficiency (max 3 concurrent to avoid rate limits).
+Then run `/research-stock TICKER` for each ticker in the output. Run them in parallel with subagents if your tool supports them (max 3 concurrent to avoid rate limits); otherwise one after another.
 
 After all refreshes complete, run the watchlist again to show the updated state.
 

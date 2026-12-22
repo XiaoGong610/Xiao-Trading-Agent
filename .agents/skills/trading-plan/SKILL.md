@@ -1,4 +1,5 @@
 ---
+name: trading-plan
 description: Generate the weekly trading plan — DCA, orders, position management, key dates
 ---
 

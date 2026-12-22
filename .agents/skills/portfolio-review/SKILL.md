@@ -1,4 +1,5 @@
 ---
+name: portfolio-review
 description: Portfolio advisor — analyze positions against goals and recommend changes
 ---
 

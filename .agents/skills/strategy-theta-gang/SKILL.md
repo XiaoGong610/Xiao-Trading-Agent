@@ -1,8 +1,11 @@
 ---
+name: strategy-theta-gang
 description: Theta gang options analysis — analyze setup, roll positions, or check leaders
 ---
 
-Theta gang skill: $ARGUMENTS
+**Input:** `ARGS` = the mode and ticker(s), e.g. `cc-check GOOG` or `roll TSLA`. Claude Code fills it in: `ARGS` = $ARGUMENTS. Codex: take it from the user's request.
+
+Theta gang skill: ARGS
 
 Parse the first word as the subcommand:
 

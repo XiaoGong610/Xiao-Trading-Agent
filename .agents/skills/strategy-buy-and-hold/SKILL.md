@@ -1,8 +1,11 @@
 ---
+name: strategy-buy-and-hold
 description: Buy & Hold strategy — entry planning, position sizing, and thesis tracking
 ---
 
-Buy & Hold strategy analysis for: $ARGUMENTS
+**Input:** `TICKER` = the ticker to analyze. Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+Buy & Hold strategy analysis for: TICKER
 
 The argument is a ticker (e.g., "AAPL", "MSFT").
 
@@ -10,7 +13,7 @@ Assume the user already has conviction from `/research-stock` or `/plan-stock`. 
 
 **Step 1:** Run the data script:
 ```bash
-.venv/bin/python3 scripts/technicals.py $ARGUMENTS --options
+.venv/bin/python3 scripts/technicals.py TICKER --options
 ```
 
 Use the script's output for price, technicals, and support/resistance. Supplement with web search for recent news or valuation context.

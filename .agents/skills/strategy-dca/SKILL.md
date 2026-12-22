@@ -1,8 +1,11 @@
 ---
+name: strategy-dca
 description: Dollar Cost Averaging strategy — schedule, sizing, and tracking
 ---
 
-DCA strategy analysis for: $ARGUMENTS
+**Input:** `TICKER` = the ticker to analyze. Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+DCA strategy analysis for: TICKER
 
 The argument format is: TICKER [TOTAL_BUDGET]
 - TICKER: stock symbol (e.g., "AAPL")
@@ -14,7 +17,7 @@ Assume the user already has conviction from `/research-stock` or `/plan-stock`. 
 
 **Step 1:** Run the data script:
 ```bash
-.venv/bin/python3 scripts/technicals.py $ARGUMENTS --options
+.venv/bin/python3 scripts/technicals.py TICKER --options
 ```
 (Extract the ticker from the arguments.)
 

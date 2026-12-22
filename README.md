@@ -1,6 +1,6 @@
 # xiao-trading-agent
 
-A personal portfolio advisor and trading research workspace powered by [Claude Code](https://claude.ai/code).
+A personal portfolio advisor and trading research workspace for AI coding agents: [Claude Code](https://claude.ai/code) or [Codex](https://developers.openai.com/codex). One set of instructions (`AGENTS.md`) and skills (`.agents/skills/`) serves both.
 
 ## What This Is
 
@@ -99,7 +99,9 @@ scripts/               # Python scripts (committed)
   macro.py             # FRED macro data + Polymarket predictions
   bottleneck-scorecard.py # Supply-chain stock scoring (0-100)
   cc-ladder-backtest.py # Backtest: uniform vs laddered covered calls
-.claude/commands/      # Claude Code custom skills (committed)
+.agents/skills/        # Skills shared by Claude Code and Codex (one SKILL.md per skill)
+.claude/skills -> ../.agents/skills   # symlink so Claude Code finds the same skills
+AGENTS.md / CLAUDE.md  # Shared instructions; CLAUDE.md just imports AGENTS.md
 NOTES.md               # Project decisions, discussions, and TODOs
 ```
 
@@ -130,7 +132,7 @@ NOTES.md               # Project decisions, discussions, and TODOs
 ## Setup
 
 1. Clone this repo
-2. Use with [Claude Code](https://claude.ai/code) — skills are automatically available as slash commands
+2. Use with [Claude Code](https://claude.ai/code) (skills appear as slash commands) or [Codex](https://developers.openai.com/codex) (mention a skill with `$name` or pick it from `/skills`). Both read `AGENTS.md` and `.agents/skills/`. Keep the `.claude/skills` symlink (on Windows, enable `git config core.symlinks true`)
 3. Set up Python: `python3 -m venv .venv && pip install yfinance plotly matplotlib pandas numpy streamlit`
 4. Optional: set `FRED_API_KEY` env var for macro data (free from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html))
 5. Run the dashboard: `.venv/bin/python3 scripts/watchlist.py` (primary) or `.venv/bin/python3 -m streamlit run scripts/app.py` (full Streamlit)

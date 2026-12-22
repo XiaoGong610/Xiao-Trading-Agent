@@ -48,7 +48,7 @@ def _load(name, file):
     return mod
 
 
-# Conviction -> max target weight (% of portfolio), per CLAUDE.md "Conviction-based allocation targets"
+# Conviction -> max target weight (% of portfolio), per AGENTS.md "Conviction-based allocation targets"
 BANDS = ((9, 8.0), (7, 5.0), (5, 3.0), (0, 1.0))
 
 
@@ -258,7 +258,7 @@ def render(results, args):
                        f"{q2['verdict'].split()[0]:10} {b_.get('ann_yield', 0):>7.1f}% {q3['verdict'].split()[0]:10} "
                        f"{q3.get('cagr_uplift_pct', 0):>+8.1f} {str(q3.get('beat_hold_1y_pct', '—')) + '%':>8} "
                        f"{('over band' if q4['verdict'].startswith('OVER') else (str(q4['target_lots']) + ' lot(s)') if q4.get('target_lots') else '—'):>10}  {r['stage']}")
-    out += ["", "Sizing uses the conviction bands in CLAUDE.md; a new position still needs /plan-stock (scaled entry).",
+    out += ["", "Sizing uses the conviction bands in AGENTS.md; a new position still needs /plan-stock (scaled entry).",
             "Simulation = model prices (realized vol x VRP), no earnings avoidance: compare names, don't forecast income.",
             "Sell calls into strength; ladder strikes with >= 2 lots; re-run on the day you sell."]
     return "\n".join(out)

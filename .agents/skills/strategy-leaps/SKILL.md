@@ -1,8 +1,11 @@
 ---
+name: strategy-leaps
 description: LEAP Calls strategy — long-dated options for leveraged bullish exposure
 ---
 
-LEAP Calls strategy analysis for: $ARGUMENTS
+**Input:** `TICKER` = the ticker to analyze. Claude Code fills it in: `TICKER` = $ARGUMENTS. Codex: take it from the user's request.
+
+LEAP Calls strategy analysis for: TICKER
 
 The argument is a ticker (e.g., "AAPL", "NVDA").
 
@@ -10,7 +13,7 @@ Assume the user already has conviction from `/research-stock` or `/plan-stock`. 
 
 **Step 1:** Run the data script with options data:
 ```bash
-.venv/bin/python3 scripts/technicals.py $ARGUMENTS --options
+.venv/bin/python3 scripts/technicals.py TICKER --options
 ```
 
 Use the script's output for price, support/resistance, IV, and options chain. Supplement with web search for catalysts and timeline.
