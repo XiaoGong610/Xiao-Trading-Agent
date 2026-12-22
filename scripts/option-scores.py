@@ -79,7 +79,9 @@ class Market:
     def __init__(self, ticker, iv_rank_override=None, earnings_override=None):
         self.ticker = ticker.upper()
         self.stock = yf.Ticker(self.ticker)
-        hist = self.stock.history(period="1y")
+        # yfinance can return a half-built bar for today with NaN Close (seen after the
+        # close, before the daily bar settles); drop it so price/RV use the last real close
+        hist = self.stock.history(period="1y").dropna(subset=["Close"])
         if hist.empty:
             raise SystemExit(f"No price data for {self.ticker}")
         self.hist = hist
